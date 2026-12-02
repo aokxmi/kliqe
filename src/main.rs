@@ -1,4 +1,4 @@
-use std::{env::args, io::{self, BufRead, BufReader, Write}, net::{TcpListener, TcpStream}};
+use std::{env::args, io::{self, BufRead, BufReader, Write, stdin}, net::{TcpListener, TcpStream}, thread};
 
 fn main() {
     let arg: Vec<String> = args().collect();
@@ -22,19 +22,18 @@ fn main() {
 fn host() {
     let listener = TcpListener::bind("127.0.0.1:7870").unwrap();
     match listener.accept() {
-        Ok((socket, addr)) => {
-            let mut socket2 = socket.try_clone().unwrap();
-            println!("new client: {addr:?}");
-            let mut reader = BufReader::new(socket);
-            let mut line = String::new();
+        Ok((mut socket, addr)) => {
+            println!("connected to {addr:?}");
+            chat(socket.try_clone().unwrap());
             loop {
-                line.clear();
-                let n = reader.read_line(&mut line).unwrap();
-                if line.trim() == "/exit" || n == 0 {
-                    println!("client exited");
+                let mut message = String::new();
+                io::stdin().read_line(&mut message).unwrap();
+                println!("sent: {message}");
+                writeln!(socket,"{}",message.trim()).unwrap();
+                if message.trim() == "/exit" {
+                    println!("quitting");
                     break;
                 }
-                println!("got: {line}");
             }
         },
         Err(e) => println!("unable to connect: {e:?}")
@@ -44,10 +43,11 @@ fn host() {
 fn connect() {
     if let Ok(mut stream) = TcpStream::connect("127.0.0.1:7870") {
         println!("connected to the host");
+        chat(stream.try_clone().unwrap());
         loop {
             let mut message = String::new();
             io::stdin().read_line(&mut message).unwrap();
-            println!("you typed: {message}");
+            println!("sent: {message}");
             writeln!(stream,"{}",message.trim()).unwrap();
             if message.trim() == "/exit" {
                 println!("quitting");
@@ -57,5 +57,23 @@ fn connect() {
     } else {
         println!("Couldn't connect to server...");
     }
+}
+
+
+fn chat(stream: TcpStream) {
+    let stream_second = stream.try_clone().unwrap();
+    thread::spawn( move || {
+        let mut reader = BufReader::new(stream_second);
+        let mut line = String::new();
+        loop {
+            line.clear();
+            let n = reader.read_line(&mut line).unwrap();
+            if line.trim() == "/exit" || n == 0 {
+                println!("client exited");
+                std::process::exit(1);
+            }
+            println!("received: {line}");
+        }
+    });
 }
 
