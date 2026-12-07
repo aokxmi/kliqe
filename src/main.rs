@@ -1,4 +1,4 @@
-use std::{env::args, io::{self, BufRead, BufReader, Write, stdin}, net::{TcpListener, TcpStream}, thread};
+use std::{env::args, io::{self, BufRead, BufReader, Read, Write}, net::{TcpListener, TcpStream}, thread};
 
 fn main() {
     let arg: Vec<String> = args().collect();
@@ -77,3 +77,25 @@ fn chat(stream: TcpStream) {
     });
 }
 
+fn send_msg(stream: &mut TcpStream, msg: &[u8]) {
+    let len = msg.len() as u32;
+    stream.write_all(&len.to_be_bytes()).unwrap();
+    stream.write_all(msg).unwrap();
+}
+
+fn rec_msg(stream: &mut TcpStream) -> Option<Vec<u8>> {
+    
+    
+    let mut len_buf = [0u8; 4];
+    if stream.read_exact(&mut len_buf).is_err() {
+        return None;
+    }
+    let len = u32::from_be_bytes(len_buf) as usize;
+
+    let mut len_final = vec![0u8; len];
+    if stream.read_exact(&mut len_final).is_err() {
+        return None;
+    }
+    return Some(len_final);
+
+}
